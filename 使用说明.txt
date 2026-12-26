@@ -1,22 +1,32 @@
-C2 Recover 1.0  |  Windows 64 位
+C2 Recover 1.1  |  Windows 64 位
 
 一键恢复
 把游戏的 www 文件夹、data.js、data.json 或 HTML5 导出 ZIP 拖到 C2Recover.exe 图标上。
 可同时拖入多个独立项目。也可双击程序选择目录、设置保存位置，再点「开始恢复」。
-保留原来的图片、音频、数据文件及 c2runtime.js 或 objrefs.js，单独一份 data.js 通常不够。
-程序可独立运行，无需 Python、Node.js、NK 工程或联网。编辑与预览需要本机的 Construct 2。
+保留原来的图片、音频、数据文件、c2runtime.js、objrefs.js 及插件的依赖脚本，单独一份 data.js 通常不够。
+程序可独立运行，无需 Python、Node.js 或联网。编辑与预览需要本机的 Construct 2。
 
 结果在哪里
 默认在导出目录旁的 C2-Recovered 下按工程名和时间创建新目录。完成后点击「打开结果目录」。
-打开 .capx 即可编辑。也可进入同名文件夹打开 .caproj，布局、事件表和资源都可直接检查。
+若报告列出第三方扩展，先按下方步骤安装，再打开 .capx 或同名文件夹内的 .caproj。
 两个工程副本彼此独立，后续建议只编辑其中一份。再次恢复会新建目录，保留之前的结果。
-勾选「同时打包 ZIP」可生成包含目录工程、映射表和报告的分享包。CAPX、工具和 Skill 不放进 ZIP。
-分享前检查项目文件、音频和报告中是否含有不打算分享的内容。另装的第三方扩展需自行随工程提供。
+勾选「工程 ZIP」可生成包含目录工程、对象及变量表和报告的分享包。CAPX、扩展包、程序和 Skill 单独保存。
+分享前核对文件和分发权限。收到工程的人也需要安装匹配的扩展。
+
+第一次安装扩展
+1. 「生成扩展包」默认开启。先打开 恢复报告.txt。若有 项目名-Addons.zip，将它解压到空目录。
+2. 使用单独的 Construct 2 副本，关闭编辑器，备份同名扩展。把压缩包里的 exporters 和 effects 文件夹
+   合并到 Construct2.exe 所在目录。只复制实际存在的文件夹。不要把整个 ZIP 直接放进 plugins。
+3. 同一 ID 只能保留一个版本。需另行提供的组件在报告中列出，有原版扩展时可在高级选项中选择它再恢复。
+4. 重启该副本，打开同次生成的工程，按 F5 验证输入、音频和回调。兼容版的编辑器操作和预览排版可能有差异。
+扩展包的脚本取自当前导出，仅安装来源可信的内容。程序从不自动安装组件或修改现有编辑器。
+例如移动键盘 UT_MoblieKeyboard 依赖同一导出的 controls.js，请保留该 ID 的原拼写和依赖文件。
 
 先看报告
-「仅分析」读取工程结构、引用表、已知的组件依赖和图片清单，暂不生成工程。正式恢复才会完整裁切、
+「仅分析」读取工程结构、引用表、已知的组件依赖和图片清单，暂不生成工程或扩展包。正式恢复才会完整裁切、
 转换并校验。每次输出 恢复报告.txt 和 report.json。若出现「需核对」，该次只输出诊断材料。
 Objects.csv 和 Variables.csv 记录了恢复结果中的命名依据、索引与 SID。
+离线清单齐全时会核对浏览器另存的带编号副本。确认内容一致且未发现单独引用时，跳过重复副本，保留源文件。
 可选参数保护默认开启。能够确认静态调用存在缺参时，Function.Param(n) 加 ParamCount 判断，缺参取 0。
 取消勾选可保留原始表达式。工具会列出找不到静态处理事件的调用，并保留这些动作供人工核对。
 
@@ -40,6 +50,7 @@ Objects.csv 和 Variables.csv 记录了恢复结果中的命名依据、索引�
 $p = Start-Process -FilePath '.\C2Recover.exe' -ArgumentList '--quiet --zip -o "D:\Recovered" "D:\Game A\www" "D:\Game B.zip"' -WindowStyle Hidden -PassThru -Wait
 $p.ExitCode
 
-退出码 0 表示本次全部成功，1 表示至少一个项目失败，2 表示参数不正确。
-支持 --inspect、--no-guards、--no-capx、--name、--reference、--refs、--addons 和 --mapping。
+退出码 0 表示工程处理成功，1 表示至少一个项目失败，2 表示参数不正确。
+另查 report.json 的 addon_pack.missing 确认需另装的扩展。没有第三方组件时不生成 addon_pack 字段。
+支持 --inspect、--no-guards、--no-capx、--no-addon-pack、--name、--reference、--refs、--addons 和 --mapping。
 目录结构与映射格式见 Mapping.md。只需日常双击使用时，单独复制 EXE 即可。

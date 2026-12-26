@@ -10,9 +10,10 @@ import xml.etree.ElementTree as ET
 from PIL import Image
 import c2_check
 from project import Project
+from addon_export import prepare_addons
 from reader import clean_file, expect, open_input
 
-VERSION = '1.0'
+VERSION = '1.1'
 
 
 @dataclass
@@ -28,6 +29,7 @@ class Options:
     capx: bool = True
     name: str | None = None
     addons: Path | None = None
+    addon_pack: bool = True
 
 
 @dataclass
@@ -100,6 +102,8 @@ def format_report(body):
                   f"动画  {s.get('frames',0)} 帧    纹理  {s.get('textures',0)}    音频  {s.get('sounds',0)+s.get('music',0)}    项目文件  {s.get('files',0)}"]
         if 'inferred_object_names' in s:
             lines.append(f"推断命名  对象与家族 {s['inferred_object_names']} 个，变量 {s['inferred_variable_names']} 个。")
+        if s.get('duplicate_downloads'):
+            lines.append(f"依据离线清单和文件内容识别出 {s['duplicate_downloads']} 份重复下载的副本，未纳入工程。源文件保留。")
     if body.get('validation'):
         v = body['validation']
         lines += ['','校验结果', f"工程文件 {v['project_files']} 个，动作 {v['project_events']['actions']} 个。",
@@ -108,9 +112,17 @@ def format_report(body):
         if body.get('capx') or body.get('zip'):
             lines.append('生成的压缩包已逐项回读并与目录内容比较。')
     if body.get('requires_addons'):
-        lines += ['', '需要在 Construct 2 另装的组件（输出只包含引用）']
+        lines += ['', 'Construct 2 需要另装的组件']
         for category, names in body['requires_addons'].items():
             lines.append({'plugins':'插件','behaviors':'行为','effects':'效果'}[category]+'  '+', '.join(names))
+    if pack := body.get('addon_pack'):
+        if pack.get('archive'):
+            lines += ['', '兼容扩展包  '+pack['archive'],
+                      '解压后按安装说明使用独立的 C2 副本。仅安装来自可信导出的组件。']
+        elif pack['available']:
+            lines += ['已识别可生成的兼容扩展，本次未打包。']
+        for group,items in pack['missing'].items():
+            lines.extend('需另行提供  '+key+'  '+why for key,why in items.items())
     if body.get('guards'):
         lines += ['','已为静态调用中可能缺参的函数加入 ParamCount 判断，缺参时返回 0。',
                   '、'.join(f'{name} × {n}' for name,n in body['guards'].items())]
@@ -167,6 +179,9 @@ def process(options,log=print):
                 body.update(model.body())
                 if not model.errors:
                     log(f'{model.title}  ·  {len(model.layouts)} 个布局，{len(model.sheets)} 张事件表')
+                    if model.addons:
+                        log('正在核对第三方插件、行为、效果和运行依赖…')
+                        body['addon_pack'] = prepare_addons(model,stage,options.addon_pack and not options.inspect)
                     if options.inspect:
                         body['status'] = 'inspect'
                     else:
@@ -203,7 +218,7 @@ def process(options,log=print):
                 message = f'当前导出格式或映射不兼容，{type(exc).__name__} {message}'
             body['errors'].append((model.location+'  ' if model else '')+message)
         if body['status']=='failed':
-            for key in ('project','capx','zip','capx_members','validation'):
+            for key in ('project','capx','zip','capx_members','validation','addon_pack'):
                 body.pop(key,None)
             stage = Path(td)/'diagnostic'
             stage.mkdir()

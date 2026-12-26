@@ -121,6 +121,32 @@ def tile_demo(path):
     return save(path,p,refs)
 
 
+def addon_demo(path):
+    """Small authored plugin + effect fixture. It contains no third-party implementation."""
+    refs=['cr.plugins_.UT_MoblieKeyboard','cr.system_object.prototype.cnds.OnLayoutStart',
+          'cr.plugins_.UT_MoblieKeyboard.prototype.acts.SetLayout']
+    sheet=['Start',[block(300,[cnd(-1,1,301)],[act(0,2,302,[[3,2]])])]]
+    layout=['Lobby',480,270,False,'Start',150,[layer('Base',0,151,[])],[],[['demo_shader','TintDemo',[0.4]]]]
+    objtypes=[obj('Pad',0,102,global_props=[])]
+    data=project('Addon Demo','Lobby',[[0,True]+[False]*8],objtypes,[layout],[sheet])
+    save(path,data,refs,external=True)
+    (path/'controls.js').write_text('window.MCK={attach:function(){},onReady:function(){}};',encoding='utf-8')
+    (path/'c2runtime.js').write_text(r'''throw Error("never execute this input");
+cr.plugins_.UT_MoblieKeyboard = function(runtime){this.runtime=runtime;};
+(function () {
+ var demo=cr.plugins_.UT_MoblieKeyboard.prototype;
+ demo.Type=function(){};
+ demo.Instance=function(){};
+ function Acts(){}
+ Acts.prototype.SetLayout=function(index){this.index=index;};
+ demo.acts=new Acts();
+}());
+cr.shaders["demo_shader"] = {src: ["uniform mediump float mixLevel;","void main(void){gl_FragColor=vec4(mixLevel);}"] .join("\n"),
+ extendBoxHorizontal: 3, crossSampling: false, animated: true, parameters: [["mixLevel",null,1]] };
+''',encoding='utf-8')
+    return path
+
+
 if __name__=='__main__':
     import sys
     root=Path(sys.argv[1])

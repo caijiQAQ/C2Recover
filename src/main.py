@@ -20,6 +20,7 @@ def parser():
     cli.add_argument('--no-guards',action='store_true',help='保留原有的 Function.Param 表达式')
     cli.add_argument('--zip',action='store_true',help='生成包含工程目录和报告的分享包')
     cli.add_argument('--no-capx',action='store_true',help='跳过 CAPX 压缩')
+    cli.add_argument('--no-addon-pack',action='store_true',help='不生成独立的兼容扩展包')
     cli.add_argument('--inspect',action='store_true',help='分析输入和组件依赖，不写工程')
     cli.add_argument('--name',help='手动指定工程名')
     cli.add_argument('--quiet',action='store_true',help='命令行处理，无窗口弹出')
@@ -29,7 +30,7 @@ def parser():
 
 def options(args,source):
     return Options(source,args.output,args.reference,args.refs,args.mapping,not args.no_guards,
-                   args.zip,args.inspect,not args.no_capx,args.name,args.addons)
+                   args.zip,args.inspect,not args.no_capx,args.name,args.addons,not args.no_addon_pack)
 
 
 def cli(args):
@@ -98,7 +99,9 @@ def gui(args,smoke=False):
     dest=tk.StringVar(value=str(args.output or ''))
     vars_={key:tk.StringVar(value=str(getattr(args,key) or '')) for key in ('reference','refs','mapping','addons')}
     g=tk.BooleanVar(value=not args.no_guards);z=tk.BooleanVar(value=args.zip);c=tk.BooleanVar(value=not args.no_capx)
+    pack_addons=tk.BooleanVar(value=not args.no_addon_pack)
     status=tk.StringVar(value='就绪'); location=tk.StringVar(value='未指定时，保存在输入旁的 C2-Recovered 目录。')
+    missing_addons=set()
     def pick(var,mode):
         if mode=='folder':
             path=filedialog.askdirectory(parent=win,title='选择文件夹')
@@ -121,8 +124,8 @@ def gui(args,smoke=False):
     label(line,'保存到',10,weight='bold').pack(side='left');label(line,'',9,muted,textvariable=location).pack(side='left',padx=unit(12))
     add_row(body,4,dest,[('选择位置','folder')])
     prefs=tk.Frame(body,bg=bg);prefs.grid(row=5,column=0,sticky='ew',pady=unit(3))
-    for text,var in [('生成 CAPX',c),('同时打包 ZIP',z),('保护函数可选参数',g)]:
-        box=ttk.Checkbutton(prefs,text=text,variable=var);box.pack(side='left',padx=(0,unit(12)));widgets.append(box)
+    for text,var in [('生成 CAPX',c),('工程 ZIP',z),('生成扩展包',pack_addons),('函数缺参保护',g)]:
+        box=ttk.Checkbutton(prefs,text=text,variable=var);box.pack(side='left',padx=(0,unit(8)));widgets.append(box)
     extra=tk.Frame(body,bg=bg);extra.columnconfigure(0,weight=1)
     def toggle():
         if extra.grid_info():
@@ -152,7 +155,8 @@ def gui(args,smoke=False):
         logarea.configure(state='normal')
         if clear:logarea.delete('1.0','end')
         logarea.insert('end',line.rstrip()+'\n');logarea.see('end');logarea.configure(state='disabled')
-    write('选择一份本地导出，然后点击「开始恢复」。\n也可以直接把一个或多个导出目录拖到 EXE 图标上。\n每次创建新目录，保留原始文件。')
+    write('选择一份本地导出，然后点击「开始恢复」。也可以将多个导出拖到 EXE 图标上。\n'
+          '检测到支持的第三方组件时会单独生成扩展包。请仅安装来自可信导出的扩展。\n每次创建新目录，保留原始文件。')
     foot=tk.Frame(body,bg=bg);foot.grid(row=10,column=0,sticky='ew',pady=(unit(13),0))
     def open_output():
         if outputs:
@@ -169,8 +173,8 @@ def gui(args,smoke=False):
         if not paths[0]:
             status.set('请先选择导出目录或文件');state.configure(fg='#965319');return
         opts=[Options(p,path_value(dest.get()),*(path_value(vars_[k].get()) for k in ('reference','refs','mapping')),
-                      g.get(),z.get(),inspect,c.get(),args.name,path_value(vars_['addons'].get())) for p in paths]
-        outputs.clear();busy=True;progress.start(12);jobs.clear();folderbtn.configure(state='disabled')
+                      g.get(),z.get(),inspect,c.get(),args.name,path_value(vars_['addons'].get()),pack_addons.get()) for p in paths]
+        outputs.clear();missing_addons.clear();busy=True;progress.start(12);jobs.clear();folderbtn.configure(state='disabled')
         status.set('正在分析…' if inspect else '正在恢复…');state.configure(fg=teal)
         for item in widgets:item.configure(state='disabled')
         write(f'准备处理 {len(opts)} 个导出。',True)
@@ -200,11 +204,23 @@ def gui(args,smoke=False):
                         if val.report.get('capx'):write('单文件工程  '+val.report['capx'])
                         if val.report.get('project'):write('目录工程  '+val.report['project'])
                         if val.report.get('zip'):write('分享包  '+val.report['zip'])
-                        if val.report.get('requires_addons'):
-                            write('请核对扩展  '+ '、'.join(k for keys in val.report['requires_addons'].values() for k in keys))
+                        pack=val.report.get('addon_pack',{})
+                        if pack.get('available'):
+                            counts='，'.join(f'{len(keys)} 个{title}' for cat,title in [('plugins','插件'),('behaviors','行为'),('effects','效果')]
+                                           if (keys:=pack['available'].get(cat)))
+                            if pack.get('archive'):
+                                write('扩展包  '+pack['archive']+'  ·  '+counts)
+                                write('首次打开前请按扩展包内的安装说明配置 Construct 2。')
+                            else:write('可生成兼容扩展  '+counts+'，本次未打包。')
+                        for group,missing in pack.get('missing',{}).items():
+                            for key,reason in missing.items():
+                                missing_addons.add((group,key))
+                                write('需另装  '+key+'  '+reason)
                         if val.report.get('warnings'):write(f"有 {len(val.report['warnings'])} 条提示，详见恢复报告。")
                     else:
-                        for err in val.report['errors'][:5]:write('需核对  '+err)
+                        errors=val.report['errors']
+                        for err in errors:write('需核对  '+err)
+                        if errors:write(f'共 {len(errors)} 项，详情请查看恢复报告。')
                     write('结果目录  '+str(val.folder))
                 elif key=='done':
                     busy=False;progress.stop()
@@ -212,6 +228,9 @@ def gui(args,smoke=False):
                     if outputs:folderbtn.configure(state='normal')
                     summary='分析完成' if val else '恢复完成'
                     if not all(jobs):summary='需核对报告';state.configure(fg='#965319')
+                    elif missing_addons:
+                        summary+=f'，需另装 {len(missing_addons)} 项扩展'
+                        state.configure(fg='#965319')
                     status.set(f'{summary}   {sum(jobs)} / {len(jobs)}')
                     return
         except Empty:win.after(70,poll)

@@ -176,16 +176,18 @@ def import_addons(source,db,components,warn):
             warn(f'扩展定义未能静态读取 {filename}  {exc}')
             continue
         if key not in components.get(category,[]):continue
+        current=db[category].get(key,{})
         if (category,key) in seen:
             expect(seen[category,key]==spec,f'扩展目录里有两份不同的 {category}/{key}。请仅选择匹配版本。')
             continue
-        seen[category,key]=spec
-        current=db[category].get(key,{})
         if current.get('custom'):
             continue
+        # Keep the parsed declaration separate from our internal 'custom' flag so
+        # identical copies are not mistaken for different versions.
+        seen[category,key]=spec
         changed=any(spec.get(k)!=current.get(k) for k in ('acts','cnds','props','params','exps'))
-        if changed or current.get('author')=='NK recovery' or not current:
-            spec['custom']=True
+        if changed or current.get('compat') or not current:
+            spec=dict(spec,custom=True)
             db[category][key]=spec
             imported.setdefault(category,{})[key]=spec
     expect(count, '选择的扩展位置没有可读取的 edittime.js 或效果 XML。')

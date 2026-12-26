@@ -1,11 +1,13 @@
 """Resolve object, family, variable and asset identities for an individual export."""
 from __future__ import annotations
+import json
 import re
 from pathlib import Path, PurePosixPath
 from collections import defaultdict
 from c2_check import instances
 from events import EventWriter, children
 from addons import import_addons
+from addon_export import resolve_effects, runtime_text
 from reader import (RecoveryError, catalog, check_model, clean_file, expect, identifier, load_reference,
                     load_refs, path_part, read_json, read_text, relative, source_files)
 
@@ -15,6 +17,39 @@ EXTERNAL = {'.txt','.csv','.json','.xml','.ini','.tsv','.tmx','.tsx','.scml','.s
 IMAGE = {'.png','.jpeg','.jpg','.webp','.gif','.bmp'}
 EXCLUDE = {'data.js','data.json','package.json','manifest.json','manifest.webmanifest',
            'objrefs.json','c2runtime.js','objrefs.js','offline.js','offline.json','config.xml'}
+
+
+def download_copies(files, data, project):
+    """Exclude numbered browser copies only if a C2 offline list and file contents agree."""
+    manifest = files.get('offline.js') or files.get('offline.json')
+    if not manifest:
+        return set()
+    try:
+        if manifest.stat().st_size>16*1024*1024:
+            return set()
+        info = read_json(read_text(manifest))
+        if not isinstance(info,dict) or not isinstance(info.get('fileList'),list):
+            return set()
+        listed = {relative(v).casefold() for v in info['fileList']}
+        if data.name.casefold() not in listed or not listed.issubset(files):
+            return set()
+        # Some shell files are deliberately omitted by the C2 offline cache.
+        listed.update(('appmanifest.json','sw.js','offline.js','offline.json','index.html'))
+        copies = set()
+        source = json.dumps(project,ensure_ascii=False).casefold()
+        for name in files.keys()-listed:
+            original = re.sub(r' [(][0-9]+[)](?=[.][^/]+$)', '', name,count=1)
+            if original not in listed or original not in files or files[name].stem.casefold() in source:
+                continue
+            a,b = files[name],files[original]
+            if a.stat().st_size!=b.stat().st_size:
+                continue
+            with a.open('rb') as first, b.open('rb') as second:
+                if all(chunk==second.read(len(chunk)) for chunk in iter(lambda:first.read(1024*1024),b'')):
+                    copies.add(name)
+        return copies
+    except (ValueError,OSError,RecursionError):
+        return set()
 
 
 class Model(EventWriter):
@@ -32,6 +67,7 @@ class Model(EventWriter):
         self.ref_objects, self.ref_vars = load_reference(reference)
         self.db = catalog(mapping)
         self.addon_source, self.imported = addons, {}
+        self.runtime_code, self.shaders = '', {}
         self.notices, self.errors, self.components, self.addons = {}, {}, {}, {}
         self.needed_refs = {}
         self.filemap, self.images, self.asset_names = {}, {}, {}
@@ -152,12 +188,17 @@ class Model(EventWriter):
             self.components[category] = sorted(values)
         if self.addon_source:
             self.imported = import_addons(self.addon_source,self.db,self.components,self.warn)
+        if any(key not in self.db[group] or self.db[group][key].get('compat') or self.db[group][key].get('custom')
+               for group,values in self.components.items() for key in values):
+            self.runtime_code = runtime_text(self)
+        resolve_effects(self)
         for category, values in self.components.items():
             for key in values:
                 meta = self.db[category].get(key)
                 if meta is None:
-                    self.block(f'缺少 {category} 映射 {key}，请提供对应的组件 JSON 定义。')
-                elif meta.get('custom') or meta.get('author') == 'NK recovery':
+                    source = '原效果 XML' if category=='effects' else '原版 .c2addon 或 edittime.js'
+                    self.block(f'缺少 {category} 映射 {key}，请在高级选项选择{source}或匹配的映射 JSON。')
+                elif meta.get('custom') or meta.get('compat'):
                     self.addons.setdefault(category,[]).append(key)
         for row in self.groups:
             parent,*members = row
@@ -251,8 +292,11 @@ class Model(EventWriter):
     def assets(self):
         self.location = '项目文件'
         used = set(self.images.values())
+        copies = download_copies(self.files,self.data,self.p)
+        if copies:
+            self.stats['duplicate_downloads'] = len(copies)
         for key, file in sorted(self.files.items()):
-            if file == self.data or file in used or key in EXCLUDE:
+            if file == self.data or file in used or key in EXCLUDE or key in copies:
                 continue
             filename = file.name.casefold()
             ext = file.suffix.lower()

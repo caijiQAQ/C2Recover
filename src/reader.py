@@ -11,6 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from c2_check import project_files
+from compat import add_builtin
 
 
 class RecoveryError(ValueError):
@@ -211,6 +212,7 @@ def load_reference(file):
 
 def catalog(extra=None):
     db = json.loads(read_text(Path(__file__).with_name('catalog.json')))
+    add_builtin(db)
     db['system'] = {'acts': {}, 'cnds': {}}
     db['common'] = {'acts': {}, 'cnds': {}}
     if extra:
@@ -224,13 +226,25 @@ def catalog(extra=None):
             else:
                 for ident, meta in specs.items():
                     expect(isinstance(meta, dict), f'{ident} 缺少组件定义')
-                    base = db[category].setdefault(ident, {})
+                    base = db[category].get(ident, {})
+                    # Only an unchanged, exported compatibility definition may reuse its
+                    # generated editor. Even a partial external definition replaces it.
+                    if base.get('compat'):
+                        base = {} if meta != base else base
+                    compatible = bool(base.get('compat'))
                     for key, value in meta.items():
                         if key in ('acts','cnds'):
+                            expect(isinstance(value,dict), f'{ident}.{key} 应为 JSON 对象。')
                             base.setdefault(key, {}).update(value)
                         else:
                             base[key] = value
+                    # Shader declarations are checked against this export in resolve_effects.
+                    if category=='effects' and meta.get('compat') is True and meta.get('author')=='C2Recover':
+                        compatible = True
+                    if not compatible:
+                        base.pop('compat',None)
                     base['custom'] = True
+                    db[category][ident] = base
     return db
 
 

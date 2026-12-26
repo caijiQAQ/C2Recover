@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 import re
 import xml.etree.ElementTree as ET
+from compat import parameter_issue
 from reader import expect, RecoveryError
 
 
@@ -116,6 +117,7 @@ class EventWriter:
                 spec = self.db['plugins'].get(plugin, {})
             if fn in spec.get(kind, {}):
                 return spec[kind][fn]
+            expect(not behavior, f'未收录行为条件或动作 [{idx}] {key}。请核对行为定义。')
         custom = self.db[category][kind].get(fn)
         if isinstance(custom, list):
             return custom
@@ -178,6 +180,12 @@ class EventWriter:
                         try:
                             key = self.ref(row[1])
                             _,_,labels = self.metadata(row,cond)
+                            if row[0]!=-1:
+                                plugin,kind,fn = key.split('.')
+                                group = 'behaviors' if row[2] else 'plugins'
+                                if self.db[group].get(plugin,{}).get('compat'):
+                                    issue = parameter_issue(plugin,kind,fn,params)
+                                    expect(not issue,f'{key} {issue}。请提供匹配的组件定义。')
                             if labels is not None and len(labels) < len(params):
                                 self.block(f'{key} 的导出参数有 {len(params)} 项，映射只有 {len(labels)} 项。请提供匹配的插件定义。')
                             elif labels is not None and len(labels) != len(params):
