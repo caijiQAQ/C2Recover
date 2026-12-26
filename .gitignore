@@ -1,0 +1,34 @@
+# Python and build outputs
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.spec
+*.exe
+*.dll
+/build/
+/dist/
+/dev/build/
+/dev/check/
+/dev/fixtures/
+/package-*/
+
+# Local inputs, recovered projects and generated archives
+/www/
+/results/
+C2-Recovered/
+.c2-build-*/
+*.zip
+*.nw
+*.capx
+*.caproj
+*.c2addon
+*.caproj.uistate.xml
+
+# Local configuration
+.env
+.env.*
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Construct 2 工程恢复"
+  short_description: "从本地 C2 导出文件恢复可编辑工程，核对事件、资源与预览"
+  default_prompt: "用 $c2-project-recovery 分析本地 Construct 2 导出目录，恢复可编辑工程并核验后打包。"

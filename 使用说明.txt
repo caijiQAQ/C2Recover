@@ -1,0 +1,45 @@
+C2 Recover 1.0  |  Windows 64 位
+
+一键恢复
+把游戏的 www 文件夹、data.js、data.json 或 HTML5 导出 ZIP 拖到 C2Recover.exe 图标上。
+可同时拖入多个独立项目。也可双击程序选择目录、设置保存位置，再点「开始恢复」。
+保留原来的图片、音频、数据文件及 c2runtime.js 或 objrefs.js，单独一份 data.js 通常不够。
+程序可独立运行，无需 Python、Node.js、NK 工程或联网。编辑与预览需要本机的 Construct 2。
+
+结果在哪里
+默认在导出目录旁的 C2-Recovered 下按工程名和时间创建新目录。完成后点击「打开结果目录」。
+打开 .capx 即可编辑。也可进入同名文件夹打开 .caproj，布局、事件表和资源都可直接检查。
+两个工程副本彼此独立，后续建议只编辑其中一份。再次恢复会新建目录，保留之前的结果。
+勾选「同时打包 ZIP」可生成包含目录工程、映射表和报告的分享包。CAPX、工具和 Skill 不放进 ZIP。
+分享前检查项目文件、音频和报告中是否含有不打算分享的内容。另装的第三方扩展需自行随工程提供。
+
+先看报告
+「仅分析」读取工程结构、引用表、已知的组件依赖和图片清单，暂不生成工程。正式恢复才会完整裁切、
+转换并校验。每次输出 恢复报告.txt 和 report.json。若出现「需核对」，该次只输出诊断材料。
+Objects.csv 和 Variables.csv 记录了恢复结果中的命名依据、索引与 SID。
+可选参数保护默认开启。能够确认静态调用存在缺参时，Function.Param(n) 加 ParamCount 判断，缺参取 0。
+取消勾选可保留原始表达式。工具会列出找不到静态处理事件的调用，并保留这些动作供人工核对。
+
+高级选项
+· 同源参考工程  选择同一项目较早的 .caproj 或 .capx，按 SID 取回可核实的对象名和变量名。
+· 指定引用表  选择匹配同一份导出的 objrefs.js、c2runtime.js 或引用表 JSON。不可把其他游戏的表直接套用。
+· 扩展目录或文件  可选匹配版本的 C2 安装目录、插件或行为目录、edittime.js、.c2addon、扩展 ZIP、效果 XML。
+  程序只读静态定义，不运行游戏和插件脚本，不会安装扩展。编辑器仍需安装对应扩展才能打开工程。
+· 扩展映射 JSON  新读到的额外定义可保存在结果中的 addon-mapping.json，下次选择此文件即可复用。
+  手写 JSON 可补充插件、行为、效果及系统条件动作的 ID。详见 Mapping.md。
+
+支持范围
+适合经典 C2 的 HTML5 JSON 数组导出，也可识别部分简单的字面量包装及已解包的 NW.js 资源目录。
+压缩包须包含实际导出文件。若只有游戏 EXE、C3 工程、改过结构的数据或无法辨认的引用表，不能保证恢复。
+完整重命名的压缩代码通常需要提供同一项目的引用表。缺图、未知插件或动作会显示缺项，不自动猜造实现。
+游戏在运行时动态拼出的文件路径、插件版本差异、Tilemap 自定义碰撞、不同音频目录，以及导出丢失的名称、
+注释和禁用事件需要人工核实。含自定义 Tilemap 碰撞数据时另存 TilePolygons.json。
+结构校验会比较实例 UID、变量初值、事件 SID 与层级、引用资源，并回读压缩包。仍需在 C2 中预览关键路径。
+
+批量模式示例（PowerShell）
+$p = Start-Process -FilePath '.\C2Recover.exe' -ArgumentList '--quiet --zip -o "D:\Recovered" "D:\Game A\www" "D:\Game B.zip"' -WindowStyle Hidden -PassThru -Wait
+$p.ExitCode
+
+退出码 0 表示本次全部成功，1 表示至少一个项目失败，2 表示参数不正确。
+支持 --inspect、--no-guards、--no-capx、--name、--reference、--refs、--addons 和 --mapping。
+目录结构与映射格式见 Mapping.md。只需日常双击使用时，单独复制 EXE 即可。
